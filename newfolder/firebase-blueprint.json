@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Catalog product item available in the store",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "category": { "type": "string", "maxLength": 60 },
+        "brand": { "type": "string", "maxLength": 80 },
+        "priceCents": { "type": "integer" },
+        "originalPriceCents": { "type": "integer" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "integer" },
+        "inStock": { "type": "boolean" },
+        "fastDelivery": { "type": "boolean" },
+        "badge": { "type": "string", "maxLength": 40 },
+        "accentColor": { "type": "string", "maxLength": 20 },
+        "iconType": { "type": "string", "maxLength": 40 },
+        "specs": { "type": "array" }
+      },
+      "required": ["title", "description", "category", "brand", "priceCents", "inStock"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer product review",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 100 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "integer" },
+        "title": { "type": "string", "maxLength": 120 },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["productId", "ownerId", "authorName", "rating", "title", "comment", "createdAt"]
+    },
+    "CartItem": {
+      "title": "CartItem",
+      "description": "Shopping cart line item belonging to a user",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 100 },
+        "quantity": { "type": "integer" },
+        "updatedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "productId", "quantity", "updatedAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Saved wishlist item belonging to a user",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "productId", "createdAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Confirmed customer order",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "items": { "type": "array" },
+        "totalCents": { "type": "integer" },
+        "shippingName": { "type": "string", "maxLength": 100 },
+        "shippingAddress": { "type": "string", "maxLength": 300 },
+        "shippingCity": { "type": "string", "maxLength": 100 },
+        "paymentLabel": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "items", "totalCents", "shippingName", "shippingAddress", "shippingCity", "paymentLabel", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Public product catalog"
+    },
+    "/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Publicly readable customer reviews writable by owner"
+    },
+    "/cartItems/{cartItemId}": {
+      "schema": "CartItem",
+      "description": "Private user shopping cart items"
+    },
+    "/wishlistItems/{wishlistItemId}": {
+      "schema": "WishlistItem",
+      "description": "Private user wishlist items"
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Private user order history"
+    }
+  }
+}
