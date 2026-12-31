@@ -1,0 +1,131 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - products/{productId}: title, description, category, brand, priceCents (int), originalPriceCents (int), rating, reviewCount, inStock, fastDelivery, badge, accentColor, iconType, specs (server-seeded catalog)
+// - reviews/{reviewId}: productId (string<=100), ownerId (string<=128, immutable), authorName (string<=100), rating (int 1..5), title (string<=120), comment (string<=1000), createdAt (string<=64, immutable)
+// - cartItems/{cartItemId}: ownerId (string<=128, immutable), productId (string<=100, immutable), quantity (int 1..99), updatedAt (string<=64)
+// - wishlistItems/{wishlistItemId}: ownerId (string<=128, immutable), productId (string<=100, immutable), createdAt (string<=64, immutable)
+// - orders/{orderId}: ownerId (string<=128, immutable), items (list 1..50), totalCents (int > 0), shippingName (string<=100), shippingAddress (string<=300), shippingCity (string<=100), paymentLabel (string<=60), status ('Confirmed'), createdAt (string<=64, immutable)
+//
+// Access Matrix:
+// - products: get/list -> public; create/update/delete -> server only (false)
+// - reviews: get/list -> public; create -> authenticated owner; update -> owner (rating, title, comment, authorName); delete -> owner
+// - cartItems: get/list -> owner only; create/update/delete -> owner only
+// - wishlistItems: get/list -> owner only; create/delete -> owner only; update -> false
+// - orders: get/list -> owner only; create -> owner only (status == 'Confirmed'); update/delete -> false
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidReview(data) {
+      return hasRequiredFields(['productId', 'ownerId', 'authorName', 'rating', 'title', 'comment', 'createdAt'])
+        && hasOnlyAllowedFields(['productId', 'ownerId', 'authorName', 'rating', 'title', 'comment', 'createdAt'])
+        && data.productId is string && data.productId.size() > 0 && data.productId.size() <= 100
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.authorName is string && data.authorName.size() > 0 && data.authorName.size() <= 100
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 120
+        && data.comment is string && data.comment.size() > 0 && data.comment.size() <= 1000
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidCartItem(data) {
+      return hasRequiredFields(['ownerId', 'productId', 'quantity', 'updatedAt'])
+        && hasOnlyAllowedFields(['ownerId', 'productId', 'quantity', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.productId is string && data.productId.size() > 0 && data.productId.size() <= 100
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 99
+        && data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidWishlistItem(data) {
+      return hasRequiredFields(['ownerId', 'productId', 'createdAt'])
+        && hasOnlyAllowedFields(['ownerId', 'productId', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.productId is string && data.productId.size() > 0 && data.productId.size() <= 100
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    function isValidOrder(data) {
+      return hasRequiredFields(['ownerId', 'items', 'totalCents', 'shippingName', 'shippingAddress', 'shippingCity', 'paymentLabel', 'status', 'createdAt'])
+        && hasOnlyAllowedFields(['ownerId', 'items', 'totalCents', 'shippingName', 'shippingAddress', 'shippingCity', 'paymentLabel', 'status', 'createdAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.totalCents is int && data.totalCents > 0 && data.totalCents <= 100000000
+        && data.shippingName is string && data.shippingName.size() > 0 && data.shippingName.size() <= 100
+        && data.shippingAddress is string && data.shippingAddress.size() > 0 && data.shippingAddress.size() <= 300
+        && data.shippingCity is string && data.shippingCity.size() > 0 && data.shippingCity.size() <= 100
+        && data.paymentLabel is string && data.paymentLabel.size() > 0 && data.paymentLabel.size() <= 60
+        && data.status is string && data.status.size() > 0 && data.status.size() <= 30
+        && data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64;
+    }
+
+    match /products/{productId} {
+      allow get, list: if true;
+      allow create, update, delete: if false;
+    }
+
+    match /reviews/{reviewId} {
+      allow get, list: if true;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidReview(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidReview(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'productId', 'createdAt']);
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /cartItems/{cartItemId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCartItem(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidCartItem(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'productId']);
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /wishlistItems/{wishlistItemId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidWishlistItem(request.resource.data);
+      allow update: if false;
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /orders/{orderId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.status == 'Confirmed'
+        && isValidOrder(request.resource.data);
+      allow update, delete: if false;
+    }
+  }
+}
